@@ -1,0 +1,2093 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>OMEGA Seamaster Diver 300M — V8</title>
+  <!-- Tailwind CSS for clean minimalist HUD -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Three.js r128 UMD from cdnjs (No ES modules) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #071b33;
+      user-select: none;
+    }
+
+    /* Animated Sea Ocean Blue backdrop layer behind WebGL canvas (DEFAULT ACTIVE) */
+    #ocean-bg {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      opacity: 0;
+      transition: opacity 0.6s ease;
+      pointer-events: none;
+    }
+    #ocean-bg.active { opacity: 1; }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      background: radial-gradient(circle at 50% 42%, #112645 0%, #0a192f 60%, #050d1a 100%);
+      transition: background 0.45s ease;
+      touch-action: none;
+    }
+    #canvas-container.bg-ocean { background: transparent; }
+    #canvas-container.bg-navy {
+      background: radial-gradient(circle at 50% 42%, #112645 0%, #0a192f 60%, #050d1a 100%);
+    }
+    #canvas-container.bg-slate {
+      background: radial-gradient(circle at 50% 42%, #2c3a4f 0%, #1e293b 62%, #0f172a 100%);
+    }
+    #canvas-container.bg-dark {
+      background: radial-gradient(circle at 50% 42%, #12161f 0%, #05070a 62%, #000000 100%);
+    }
+    #canvas-container.bg-light {
+      background: radial-gradient(circle at 50% 42%, #f8fafc 0%, #f1f5f9 64%, #e2e8f0 100%);
+    }
+
+    canvas { display: block; width: 100%; height: 100%; outline: none; }
+    #canvas-container canvas { cursor: grab; }
+    #canvas-container canvas:active { cursor: grabbing; }
+
+    /* Sleek studio range sliders */
+    input[type="range"].studio-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 4px;
+      border-radius: 9999px;
+      background: rgba(255, 255, 255, 0.22);
+      outline: none;
+      cursor: pointer;
+    }
+    input[type="range"].studio-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 2px solid #0a192f;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+      cursor: pointer;
+      transition: transform 0.14s ease;
+    }
+    input[type="range"].studio-slider::-webkit-slider-thumb:hover { transform: scale(1.16); }
+    input[type="range"].studio-slider::-moz-range-thumb {
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 2px solid #0a192f;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+      cursor: pointer;
+    }
+
+    /* Light-background HUD contrast adaptation */
+    .hud-light .glass-panel {
+      background: rgba(255, 255, 255, 0.82) !important;
+      border-color: rgba(15, 23, 42, 0.14) !important;
+      color: #0f172a !important;
+    }
+    .hud-light .muted-text { color: rgba(15, 23, 42, 0.65) !important; }
+    .hud-light .divider-line { border-color: rgba(15, 23, 42, 0.12) !important; }
+    .hud-light input[type="range"].studio-slider { background: rgba(15, 23, 42, 0.22); }
+    .hud-light .action-btn {
+      background: rgba(15, 23, 42, 0.08) !important;
+      color: #0f172a !important;
+      border-color: rgba(15, 23, 42, 0.18) !important;
+    }
+    .hud-light .action-btn:hover { background: rgba(15, 23, 42, 0.15) !important; }
+
+    /* Collapsible drawer animation */
+    #settings-panel {
+      transform-origin: top right;
+      transition: opacity 0.22s ease, transform 0.22s ease, visibility 0.22s ease;
+    }
+    #settings-panel.collapsed {
+      opacity: 0;
+      transform: translateY(-8px) scale(0.96);
+      pointer-events: none;
+      visibility: hidden;
+    }
+  </style>
+</head>
+<body class="text-white antialiased">
+  <!-- Default Active Animated Sea Ocean Blue Background Canvas -->
+  <canvas id="ocean-bg" class="active"></canvas>
+
+  <!-- Fullscreen WebGL2 Canvas Container -->
+  <div id="canvas-container" class="bg-ocean"></div>
+
+  <!-- Minimalist Floating HUD -->
+  <div id="hud-root" class="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-4 sm:p-6">
+    <!-- Top Bar -->
+    <div class="flex items-start justify-between gap-4">
+      <!-- Top-Left Title Badge -->
+      <div class="glass-panel pointer-events-auto rounded-2xl border border-white/15 bg-[#071224]/72 px-4 py-2.5 backdrop-blur-xl shadow-2xl">
+        <div class="flex items-center gap-2.5">
+          <span class="text-lg font-light tracking-widest text-white">Ω</span>
+          <div>
+            <h1 class="text-xs sm:text-sm font-semibold tracking-[0.14em] uppercase leading-tight">
+              OMEGA Seamaster Diver 300M — V8
+            </h1>
+            <p class="muted-text text-[10px] sm:text-[11px] tracking-wider text-slate-200/75">
+              Authentic Wide-Glyph Ceramic Bezel &bull; High-Trans Sapphire &bull; 4 Dial Themes
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Top-Right Settings Toggle & Collapsible Drawer (hidden by default) -->
+      <div class="pointer-events-auto flex flex-col items-end">
+        <button
+          id="settings-toggle"
+          type="button"
+          class="glass-panel flex items-center gap-2 rounded-xl border border-white/15 bg-[#071224]/75 px-3.5 py-2.5 text-xs font-medium tracking-wider uppercase backdrop-blur-xl shadow-xl transition hover:bg-[#0c1d38]/90 active:scale-95"
+          aria-expanded="false"
+          aria-controls="settings-panel"
+        >
+          <svg class="w-4 h-4 opacity-90" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          </svg>
+          <span>Settings</span>
+        </button>
+
+        <div
+          id="settings-panel"
+          class="collapsed glass-panel mt-2.5 w-76 max-w-[88vw] rounded-2xl border border-white/15 bg-[#071224]/88 p-4 backdrop-blur-2xl shadow-2xl space-y-4"
+        >
+          <!-- Auto-spin Toggle -->
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-medium tracking-wide">Auto-Spin</span>
+            <button
+              id="autospin-toggle"
+              type="button"
+              role="switch"
+              aria-checked="true"
+              class="relative inline-flex h-6 w-11 items-center rounded-full bg-sky-500 transition-colors duration-200 focus:outline-none"
+            >
+              <span id="autospin-knob" class="inline-block h-4 w-4 translate-x-6 transform rounded-full bg-white shadow transition-transform duration-200"></span>
+            </button>
+          </div>
+
+          <div class="divider-line border-t border-white/10"></div>
+
+          <!-- Bezel Rotation Slider (0-360) -->
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between text-xs">
+              <label for="bezel-slider" class="font-medium tracking-wide">Bezel Rotation</label>
+              <span id="bezel-value" class="muted-text font-mono text-[11px] text-slate-200/80">0°</span>
+            </div>
+            <input id="bezel-slider" type="range" min="0" max="360" step="1" value="0" class="studio-slider" />
+          </div>
+
+          <!-- Strap Angle Slider -->
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between text-xs">
+              <label for="strap-slider" class="font-medium tracking-wide">Strap Angle</label>
+              <span id="strap-value" class="muted-text font-mono text-[11px] text-slate-200/80">14°</span>
+            </div>
+            <input id="strap-slider" type="range" min="0" max="65" step="1" value="14" class="studio-slider" />
+          </div>
+
+          <div class="divider-line border-t border-white/10"></div>
+
+          <!-- Dial & Bezel Color Selector (Black / Deep Green / Deep Blue / Off-White) -->
+          <div class="space-y-2">
+            <span class="block text-xs font-medium tracking-wide">Dial Color</span>
+            <div class="grid grid-cols-4 gap-1.5">
+              <button type="button" data-dial="black" title="Black (黑色)" class="dial-swatch flex flex-col items-center gap-1 rounded-lg p-1 ring-2 ring-sky-400 transition">
+                <span class="h-5 w-full rounded-md border border-white/25 bg-[#111317]"></span>
+                <span class="muted-text text-[8px] uppercase tracking-wider text-white/85">Black</span>
+              </button>
+              <button type="button" data-dial="green" title="Deep Green (深綠色)" class="dial-swatch flex flex-col items-center gap-1 rounded-lg p-1 ring-1 ring-white/12 hover:ring-white/35 transition">
+                <span class="h-5 w-full rounded-md border border-emerald-400/35 bg-[#0b2e23]"></span>
+                <span class="muted-text text-[8px] uppercase tracking-wider text-white/75">Green</span>
+              </button>
+              <button type="button" data-dial="blue" title="Deep Blue (深藍色)" class="dial-swatch flex flex-col items-center gap-1 rounded-lg p-1 ring-1 ring-white/12 hover:ring-white/35 transition">
+                <span class="h-5 w-full rounded-md border border-sky-400/35 bg-[#0b2447]"></span>
+                <span class="muted-text text-[8px] uppercase tracking-wider text-white/75">Blue</span>
+              </button>
+              <button type="button" data-dial="cream" title="Off-White / Cream (米白色)" class="dial-swatch flex flex-col items-center gap-1 rounded-lg p-1 ring-1 ring-white/12 hover:ring-white/35 transition">
+                <span class="h-5 w-full rounded-md border border-stone-400/50 bg-[#eae6dc]"></span>
+                <span class="muted-text text-[8px] uppercase tracking-wider text-white/75">Cream</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="divider-line border-t border-white/10"></div>
+
+          <!-- Background Selector (Sea Ocean Blue default) -->
+          <div class="space-y-2">
+            <span class="block text-xs font-medium tracking-wide">Background</span>
+            <div class="grid grid-cols-5 gap-1.5">
+              <button type="button" data-bg="ocean" title="Sea Ocean Blue (Default)" class="bg-swatch flex flex-col items-center gap-1 rounded-lg p-1 ring-2 ring-sky-400 transition">
+                <span class="h-5 w-full rounded-md border border-sky-300/40 bg-gradient-to-br from-[#0e3f6e] via-[#0a2a4a] to-[#06182c]"></span>
+                <span class="muted-text text-[8px] uppercase tracking-wider text-white/85">Ocean</span>
+              </button>
+              <button type="button" data-bg="navy" title="Deep Navy (#0a192f)" class="bg-swatch flex flex-col items-center gap-1 rounded-lg p-1 ring-1 ring-white/12 hover:ring-white/35 transition">
+                <span class="h-5 w-full rounded-md border border-white/25 bg-[#0a192f]"></span>
+                <span class="muted-text text-[8px] uppercase tracking-wider text-white/75">Navy</span>
+              </button>
+              <button type="button" data-bg="slate" title="Studio Slate (#1e293b)" class="bg-swatch flex flex-col items-center gap-1 rounded-lg p-1 ring-1 ring-white/12 hover:ring-white/35 transition">
+                <span class="h-5 w-full rounded-md border border-white/20 bg-[#1e293b]"></span>
+                <span class="muted-text text-[8px] uppercase tracking-wider text-white/75">Slate</span>
+              </button>
+              <button type="button" data-bg="dark" title="Pure Dark (#05070a)" class="bg-swatch flex flex-col items-center gap-1 rounded-lg p-1 ring-1 ring-white/12 hover:ring-white/35 transition">
+                <span class="h-5 w-full rounded-md border border-white/20 bg-[#05070a]"></span>
+                <span class="muted-text text-[8px] uppercase tracking-wider text-white/75">Dark</span>
+              </button>
+              <button type="button" data-bg="light" title="Soft Light (#f1f5f9)" class="bg-swatch flex flex-col items-center gap-1 rounded-lg p-1 ring-1 ring-white/12 hover:ring-white/35 transition">
+                <span class="h-5 w-full rounded-md border border-slate-300 bg-[#f1f5f9]"></span>
+                <span class="muted-text text-[8px] uppercase tracking-wider text-white/75">Light</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="divider-line border-t border-white/10"></div>
+
+          <!-- Action Buttons -->
+          <div class="grid grid-cols-2 gap-2">
+            <button
+              id="reset-view-btn"
+              type="button"
+              class="action-btn rounded-xl border border-white/15 bg-white/10 px-3 py-2 text-xs font-medium tracking-wide transition hover:bg-white/20 active:scale-95"
+            >
+              Reset View
+            </button>
+            <button
+              id="export-stl-btn"
+              type="button"
+              class="rounded-xl border border-sky-400/40 bg-sky-600 px-3 py-2 text-xs font-semibold text-white tracking-wide shadow-lg transition hover:bg-sky-500 active:scale-95"
+            >
+              Export STL
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom Hint & Toast -->
+    <div class="flex items-end justify-between gap-4">
+      <div class="glass-panel rounded-full border border-white/10 bg-[#071224]/55 px-3.5 py-1.5 text-[10px] sm:text-[11px] tracking-wide text-slate-200/75 muted-text backdrop-blur-md">
+        Drag to orbit &bull; Scroll/Pinch to zoom &bull; Right-drag to pan
+      </div>
+      <div id="toast" class="pointer-events-none opacity-0 transition-opacity duration-300 rounded-xl border border-white/20 bg-[#071224]/90 px-3.5 py-2 text-xs font-medium text-white backdrop-blur-xl shadow-xl">
+        Ready
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. STATE, DIAL COLOR THEMES & ACCURATE 42MM DIMENSIONS (1 unit = 1mm)
+      // =========================================================================
+      const DIAL_THEMES = {
+        black: {
+          label: 'Black',
+          dialBg: '#111317',
+          waveColor: '#252a32',
+          padBg: 'rgba(17, 19, 23, 0.92)',
+          textPrimary: '#ffffff',
+          textSecondary: '#f8fafc',
+          bezelBg: '#050608'
+        },
+        green: {
+          label: 'Deep Green',
+          dialBg: '#0b2e23',
+          waveColor: '#134737',
+          padBg: 'rgba(11, 46, 35, 0.92)',
+          textPrimary: '#ffffff',
+          textSecondary: '#f1f5f9',
+          bezelBg: '#08241b'
+        },
+        blue: {
+          label: 'Deep Blue',
+          dialBg: '#0b2447',
+          waveColor: '#143a6e',
+          padBg: 'rgba(11, 36, 71, 0.92)',
+          textPrimary: '#ffffff',
+          textSecondary: '#f1f5f9',
+          bezelBg: '#071b36'
+        },
+        cream: {
+          label: 'Off-White / Cream',
+          dialBg: '#eae6dc',
+          waveColor: '#d2ccc0',
+          padBg: 'rgba(234, 230, 220, 0.92)',
+          textPrimary: '#111317',
+          textSecondary: '#1f2329',
+          bezelBg: '#050608'
+        }
+      };
+
+      const STATE = {
+        autoSpin: true,
+        bezelDeg: 0,
+        strapAngleDeg: 14,
+        bgMode: 'ocean',
+        dialTheme: 'black',
+        isDragging: false
+      };
+
+      const DIM = {
+        caseOuterR: 21.0,         // 42mm case diameter
+        dialR: 15.65,
+        bezelOuterR: 21.6,        // Outer scalloped bezel radius
+        bezelInnerR: 15.6,
+        crystalR: 15.6,           // Exact flush fit inside ceramic bezel lip
+        lugWidth: 20.0,           // 20mm strap width
+        dialZ: 1.4,
+        indicesZ: 1.65,
+        bezelZ: 2.75,
+        bezelInsertZ: 2.75 + 1.62
+      };
+
+      let renderer, scene, camera, pmremGenerator, envRT;
+      let watchRoot, bezelGroup, strapTopPivot, strapBottomPivot;
+      let hourHandPivot, minuteHandPivot, secondHandPivot;
+      let watchMaterials = null;
+
+      // Smooth damped spherical orbit controls
+      const orbit = {
+        target: new THREE.Vector3(0, 0, 0),
+        targetGoal: new THREE.Vector3(0, 0, 0),
+        spherical: { radius: 88, theta: 0.14, phi: 1.42 },
+        goal: { radius: 88, theta: 0.14, phi: 1.42 },
+        minRadius: 34,
+        maxRadius: 175,
+        minPhi: 0.12,
+        maxPhi: Math.PI - 0.12,
+        damping: 0.1
+      };
+
+      // DOM elements
+      const container = document.getElementById('canvas-container');
+      const oceanCanvas = document.getElementById('ocean-bg');
+      const hudRoot = document.getElementById('hud-root');
+      const settingsToggle = document.getElementById('settings-toggle');
+      const settingsPanel = document.getElementById('settings-panel');
+      const autospinToggle = document.getElementById('autospin-toggle');
+      const autospinKnob = document.getElementById('autospin-knob');
+      const bezelSlider = document.getElementById('bezel-slider');
+      const bezelValue = document.getElementById('bezel-value');
+      const strapSlider = document.getElementById('strap-slider');
+      const strapValue = document.getElementById('strap-value');
+      const resetViewBtn = document.getElementById('reset-view-btn');
+      const exportStlBtn = document.getElementById('export-stl-btn');
+      const toastEl = document.getElementById('toast');
+
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.remove('opacity-0');
+        toastEl.classList.add('opacity-100');
+        clearTimeout(showToast._t);
+        showToast._t = setTimeout(() => {
+          toastEl.classList.remove('opacity-100');
+          toastEl.classList.add('opacity-0');
+        }, 2200);
+      }
+
+      // =========================================================================
+      // 2. ANIMATED SEA OCEAN BLUE BACKGROUND (Default Active)
+      // =========================================================================
+      let oceanCtx = null;
+      let oceanTime = 0;
+
+      function initOceanCanvas() {
+        oceanCtx = oceanCanvas.getContext('2d');
+        resizeOceanCanvas();
+      }
+
+      function resizeOceanCanvas() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        oceanCanvas.width = Math.floor(w * dpr);
+        oceanCanvas.height = Math.floor(h * dpr);
+        oceanCanvas.style.width = w + 'px';
+        oceanCanvas.style.height = h + 'px';
+        if (oceanCtx) oceanCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      function drawOceanFrame(dt) {
+        if (STATE.bgMode !== 'ocean' || !oceanCtx) return;
+        oceanTime += dt;
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+
+        const grad = oceanCtx.createLinearGradient(0, 0, 0, h);
+        grad.addColorStop(0, '#0f3c68');
+        grad.addColorStop(0.42, '#0a2748');
+        grad.addColorStop(1, '#051020');
+        oceanCtx.fillStyle = grad;
+        oceanCtx.fillRect(0, 0, w, h);
+
+        oceanCtx.save();
+        oceanCtx.globalCompositeOperation = 'screen';
+        for (let i = 0; i < 6; i++) {
+          const cx = w * (0.18 + i * 0.14) + Math.sin(oceanTime * 0.55 + i * 1.4) * 72;
+          const cy = h * (0.16 + (i % 3) * 0.26) + Math.cos(oceanTime * 0.42 + i * 1.9) * 48;
+          const rx = w * (0.22 + (i % 2) * 0.08);
+          const cg = oceanCtx.createRadialGradient(cx, cy, 8, cx, cy, rx);
+          cg.addColorStop(0, 'rgba(64, 165, 235, 0.13)');
+          cg.addColorStop(0.5, 'rgba(26, 98, 168, 0.055)');
+          cg.addColorStop(1, 'rgba(10, 25, 47, 0)');
+          oceanCtx.fillStyle = cg;
+          oceanCtx.beginPath();
+          oceanCtx.arc(cx, cy, rx, 0, Math.PI * 2);
+          oceanCtx.fill();
+        }
+        oceanCtx.restore();
+
+        oceanCtx.save();
+        oceanCtx.lineWidth = 1.6;
+        for (let r = 0; r < 16; r++) {
+          const baseY = (r / 15) * h;
+          const alpha = 0.045 + 0.03 * Math.sin(oceanTime * 0.8 + r);
+          oceanCtx.strokeStyle = `rgba(135, 206, 255, ${alpha.toFixed(3)})`;
+          oceanCtx.beginPath();
+          for (let x = 0; x <= w; x += 26) {
+            const y = baseY +
+              Math.sin(x * 0.008 + oceanTime * 0.9 + r * 0.7) * 14 +
+              Math.cos(x * 0.016 - oceanTime * 0.6 + r * 1.1) * 6;
+            if (x === 0) oceanCtx.moveTo(x, y);
+            else oceanCtx.lineTo(x, y);
+          }
+          oceanCtx.stroke();
+        }
+        oceanCtx.restore();
+
+        const vig = oceanCtx.createRadialGradient(w * 0.5, h * 0.45, w * 0.16, w * 0.5, h * 0.5, Math.max(w, h) * 0.74);
+        vig.addColorStop(0, 'rgba(0,0,0,0)');
+        vig.addColorStop(1, 'rgba(2,8,18,0.55)');
+        oceanCtx.fillStyle = vig;
+        oceanCtx.fillRect(0, 0, w, h);
+      }
+
+      // =========================================================================
+      // 3. STRICTLY NEUTRAL WHITE / GREY / BLACK PMREM STUDIO ENVIRONMENT
+      //    Decoupled from ocean blue background => ZERO blue cast on SS 904L steel
+      // =========================================================================
+      function buildNeutralStudioEnv() {
+        const envScene = new THREE.Scene();
+        envScene.background = new THREE.Color(0x161616);
+
+        function addPanel(w, h, grayHex, intensity, pos, rot) {
+          const mat = new THREE.MeshBasicMaterial({
+            color: new THREE.Color(grayHex).multiplyScalar(intensity),
+            side: THREE.DoubleSide
+          });
+          const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+          mesh.position.set(pos[0], pos[1], pos[2]);
+          if (rot) mesh.rotation.set(rot[0], rot[1], rot[2]);
+          envScene.add(mesh);
+        }
+
+        addPanel(28, 16, 0xffffff, 1.35, [0, 18, 4], [Math.PI / 2, 0, 0]);
+        addPanel(10, 26, 0xf2f2f2, 1.15, [17, 6, 12], [0, -Math.PI / 3, 0]);
+        addPanel(11, 26, 0xd8d8d8, 1.0, [-18, 6, 10], [0, Math.PI / 2.8, 0]);
+        addPanel(30, 8, 0xebebeb, 1.1, [0, 10, -18], [0.22, 0, 0]);
+        addPanel(26, 14, 0x5c5c5c, 0.85, [0, -16, 6], [-Math.PI / 2, 0, 0]);
+
+        pmremGenerator = new THREE.PMREMGenerator(renderer);
+        pmremGenerator.compileEquirectangularShader();
+        envRT = pmremGenerator.fromScene(envScene, 0.035);
+        scene.environment = envRT.texture;
+      }
+
+      // =========================================================================
+      // 4. V8 HIGH-RESOLUTION PROCEDURAL TEXTURES (4096px BEZEL & 4096px DIAL)
+      // =========================================================================
+
+      /**
+       * V8 VECTOR GLYPH HELPER FOR AUTHENTIC SEAMASTER DIVER 300M BEZEL NUMERALS
+       * Draws wide, flat-sided, rounded-corner geometric diver digits ("Eurostile Bold Extended" style)
+       * in normalized local coordinates:
+       *   u in [-1, 1] (tangential width of single digit)
+       *   v in [-1, 1] (radial height: v = -1 is outer top edge, v = +1 is inner bottom edge)
+       * Mapped onto polar coordinates (theta, radius) so the two-digit number curves cleanly
+       * along the bezel band from the +1 minute dot mark to the next +5 minute dot mark!
+       */
+      function drawPolarBezelDigit(ctx, digitChar, thetaStart, thetaEnd, rOuter, rInner) {
+        // Helper: transform normalized digit coordinates (u in [-1,1], v in [-1,1])
+        // into canvas polar coordinates (x, y) where theta=0 is top (12 o'clock, -Y)
+        function pt(u, v) {
+          const tu = (u + 1) * 0.5; // 0..1 across digit tangential span
+          const tv = (v + 1) * 0.5; // 0..1 from outer edge (rOuter) to inner edge (rInner)
+          const theta = thetaStart + (thetaEnd - thetaStart) * tu;
+          const r = rOuter - (rOuter - rInner) * tv;
+          return [Math.sin(theta) * r, -Math.cos(theta) * r];
+        }
+
+        // Helper: draw a rounded-rectangle ring (outer contour CW, inner hole CCW) in (u,v) space
+        // mapped through polar coordinates with fine subdivision along curved horizontal bars
+        function tracePolarRoundRect(u0, v0, u1, v1, rx, ry, reverse) {
+          const pts = [];
+          const cornerSteps = 8;
+          const edgeSteps = 12;
+
+          function addArc(cu, cv, a0, a1) {
+            for (let i = 0; i <= cornerSteps; i++) {
+              const a = a0 + (a1 - a0) * (i / cornerSteps);
+              pts.push(pt(cu + Math.cos(a) * rx, cv + Math.sin(a) * ry));
+            }
+          }
+          function addEdge(xA, yA, xB, yB) {
+            for (let i = 1; i < edgeSteps; i++) {
+              const t = i / edgeSteps;
+              pts.push(pt(xA + (xB - xA) * t, yA + (yB - yA) * t));
+            }
+          }
+
+          // Top-left -> Top-right -> Bottom-right -> Bottom-left
+          addArc(u0 + rx, v0 + ry, Math.PI, Math.PI * 1.5);
+          addEdge(u0 + rx, v0, u1 - rx, v0);
+          addArc(u1 - rx, v0 + ry, -Math.PI * 0.5, 0);
+          addEdge(u1, v0 + ry, u1, v1 - ry);
+          addArc(u1 - rx, v1 - ry, 0, Math.PI * 0.5);
+          addEdge(u1 - rx, v1, u0 + rx, v1);
+          addArc(u0 + rx, v1 - ry, Math.PI * 0.5, Math.PI);
+          addEdge(u0, v1 - ry, u0, v0 + ry);
+
+          if (reverse) pts.reverse();
+          ctx.moveTo(pts[0][0], pts[0][1]);
+          for (let i = 1; i < pts.length; i++) {
+            ctx.lineTo(pts[i][0], pts[i][1]);
+          }
+          ctx.closePath();
+        }
+
+        // Helper: trace an arbitrary polygon in (u,v) space with subdivided segments for smooth polar curvature
+        function tracePolarPoly(uvPoints) {
+          const subdiv = 10;
+          const allPts = [];
+          for (let i = 0; i < uvPoints.length; i++) {
+            const [uA, vA] = uvPoints[i];
+            const [uB, vB] = uvPoints[(i + 1) % uvPoints.length];
+            for (let s = 0; s < subdiv; s++) {
+              const t = s / subdiv;
+              allPts.push(pt(uA + (uB - uA) * t, vA + (vB - vA) * t));
+            }
+          }
+          ctx.moveTo(allPts[0][0], allPts[0][1]);
+          for (let i = 1; i < allPts.length; i++) {
+            ctx.lineTo(allPts[i][0], allPts[i][1]);
+          }
+          ctx.closePath();
+        }
+
+        // Stroke thickness parameters in normalized (u,v) coordinates tuned to match 114692.jpg
+        const swU = 0.34; // Horizontal bar thickness in u-space
+        const swV = 0.33; // Vertical/radial bar thickness in v-space
+
+        ctx.save();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+
+        if (digitChar === '0') {
+          // Wide stadium / rounded-rectangle '0' matching reference image 40 & 50
+          tracePolarRoundRect(-1.0, -1.0, 1.0, 1.0, 0.42, 0.44, false);
+          tracePolarRoundRect(-1.0 + swU, -1.0 + swV, 1.0 - swU, 1.0 - swV, 0.16, 0.17, true);
+          ctx.fill('evenodd');
+        } else if (digitChar === '1') {
+          // Crisp wide geometric '1'
+          tracePolarPoly([
+            [-0.45, -1.0],
+            [0.22, -1.0],
+            [0.22, 1.0],
+            [-0.14, 1.0],
+            [-0.14, -0.66],
+            [-0.45, -0.66]
+          ]);
+          ctx.fill();
+        } else if (digitChar === '2') {
+          // Wide rounded-rectangle '2'
+          tracePolarPoly([
+            [-0.96, -1.0],
+            [0.62, -1.0],
+            [0.98, -0.62],
+            [0.98, -0.14],
+            [0.62, 0.20],
+            [-0.60, 0.20],
+            [-0.60, 0.67],
+            [0.98, 0.67],
+            [0.98, 1.0],
+            [-0.98, 1.0],
+            [-0.98, 0.18],
+            [-0.62, -0.14],
+            [0.60, -0.14],
+            [0.60, -0.67],
+            [-0.96, -0.67]
+          ]);
+          ctx.fill();
+        } else if (digitChar === '3') {
+          // Wide rounded-rectangle '3'
+          tracePolarPoly([
+            [-0.96, -1.0],
+            [0.62, -1.0],
+            [0.98, -0.64],
+            [0.98, -0.26],
+            [0.74, -0.02],
+            [0.98, 0.22],
+            [0.98, 0.64],
+            [0.62, 1.0],
+            [-0.96, 1.0],
+            [-0.96, 0.67],
+            [0.60, 0.67],
+            [0.60, 0.16],
+            [-0.36, 0.16],
+            [-0.36, -0.16],
+            [0.60, -0.16],
+            [0.60, -0.67],
+            [-0.96, -0.67]
+          ]);
+          ctx.fill();
+        } else if (digitChar === '4') {
+          // Authentic OMEGA Seamaster '4' matching reference 114692.jpg:
+          // Wide angled diagonal top-left bar, horizontal crossbar, full vertical right stem,
+          // and crisp triangular/trapezoidal inner counter!
+          tracePolarPoly([
+            [0.14, -1.0],
+            [0.68, -1.0],
+            [0.68, 0.22],
+            [1.0, 0.22],
+            [1.0, 0.56],
+            [0.68, 0.56],
+            [0.68, 1.0],
+            [0.30, 1.0],
+            [0.30, 0.56],
+            [-1.0, 0.56],
+            [-1.0, 0.16]
+          ]);
+          // Inner counter hole (CCW)
+          tracePolarPoly([
+            [0.30, -0.62],
+            [-0.58, 0.22],
+            [0.30, 0.22]
+          ]);
+          ctx.fill('evenodd');
+        } else if (digitChar === '5') {
+          // Authentic OMEGA Seamaster '5' matching reference 114692.jpg:
+          // Flat top bar, vertical left drop, flat-sided rounded-corner bottom bowl!
+          tracePolarPoly([
+            [-0.94, -1.0],
+            [0.92, -1.0],
+            [0.92, -0.67],
+            [-0.58, -0.67],
+            [-0.58, -0.18],
+            [0.62, -0.18],
+            [0.98, 0.16],
+            [0.98, 0.66],
+            [0.62, 1.0],
+            [-0.64, 1.0],
+            [-0.98, 0.66],
+            [-0.98, 0.44],
+            [-0.60, 0.44],
+            [-0.60, 0.67],
+            [0.60, 0.67],
+            [0.60, 0.15],
+            [-0.94, 0.15]
+          ]);
+          ctx.fill();
+        }
+
+        ctx.restore();
+      }
+
+      /**
+       * V8 UPGRADE: 4096x4096 Ceramic Bezel Insert Texture matching Reference Image 114692.jpg
+       * Exact 1:1 UV alignment with RingGeometry(15.6, 21.05):
+       *   - Inner minute dots form a continuous ring at dotR = size * 0.386 (dot radius = 21px)
+       *   - 5-minute batons (05, 15, 25, 35, 45, 55) span from dot inner edge (0.378 * size)
+       *     to outer numeral top edge (0.480 * size)
+       *   - Two-digit numerals (10, 20, 30, 40, 50) sit cleanly above the inner minute dots
+       *     (numInnerR = 0.402 * size, numOuterR = 0.480 * size) and span tangentially
+       *     from the +1 minute mark top to the next +5 minute mark top (~4.6 minute-dot intervals,
+       *     i.e., ±13.8° = 27.6° total arc centered on 10, 20, 30, 40, 50) with wide flat-sided
+       *     rounded-rectangle diver geometry matching "40" and "50" in 114692.jpg!
+       */
+      function createBezelTexture4096(bezelBgHex) {
+        const size = 4096;
+        const c = size / 2;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+
+        ctx.fillStyle = bezelBgHex || '#050608';
+        ctx.fillRect(0, 0, size, size);
+
+        const dotR = size * 0.386;          // Inner ring for continuous minute dots
+        const dotRadius = 21;               // Crisp circular white minute dots
+        const batonInnerR = size * 0.378;   // Aligns with inner edge of minute dots
+        const batonOuterR = size * 0.480;   // Aligns with outer top edge of numerals
+        const numInnerR = size * 0.402;     // Clean gap above minute dots (0.402 > 0.386 + 0.005)
+        const numOuterR = size * 0.480;     // Matches batonOuterR cleanly
+        const triInnerR = size * 0.398;     // 12 o'clock triangle inner tip
+        const triOuterR = size * 0.480;     // 12 o'clock triangle outer base
+
+        ctx.save();
+        ctx.translate(c, c);
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+
+        // 1. Draw all 60 minute marks: 12 o'clock triangle, 5-min batons, and inner minute dots
+        for (let m = 0; m < 60; m++) {
+          // theta = 0 at 12 o'clock (top), increasing clockwise
+          const theta = (m / 60) * Math.PI * 2;
+          ctx.save();
+          ctx.rotate(theta);
+
+          if (m === 0) {
+            // 12 o'clock inverted triangle framing the luminous pearl pip
+            const triHalfW = (triOuterR - triInnerR) * 0.62;
+            ctx.beginPath();
+            ctx.moveTo(0, -triInnerR);
+            ctx.lineTo(-triHalfW, -triOuterR);
+            ctx.lineTo(triHalfW, -triOuterR);
+            ctx.closePath();
+            ctx.lineWidth = 22;
+            ctx.stroke();
+          } else if (m % 5 === 0) {
+            if (m % 10 !== 0) {
+              // Radial batons at 05, 15, 25, 35, 45, 55
+              ctx.lineWidth = 34;
+              ctx.beginPath();
+              ctx.moveTo(0, -batonInnerR);
+              ctx.lineTo(0, -batonOuterR);
+              ctx.stroke();
+            }
+            // Note: at 10, 20, 30, 40, 50 there is no dot directly under the numeral in 114692.jpg,
+            // only the 4 minute dots on either side (e.g. 46, 47, 48, 49 and 51, 52, 53, 54)!
+          } else {
+            // Continuous inner ring of crisp circular white minute dots
+            ctx.beginPath();
+            ctx.arc(0, -dotR, dotRadius, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          ctx.restore();
+        }
+
+        // 2. Draw wide polar-curved two-digit numerals (10, 20, 30, 40, 50)
+        // Each 10-minute position sits halfway between two 5-minute batons (which are ±5 min = ±30° away).
+        // The 4 minute dots between a 5-min baton and the 10-min mark sit at ±1, ±2, ±3, ±4 minutes (±6°, ±12°, ±18°, ±24°).
+        // Spanning the two digits across ±2.35 minute marks (±14.1° = 28.2° total arc) places the outer edges
+        // of the digits directly from above the 1st minute mark top to the next 5th minute mark top
+        // (i.e. across the 4-mark span from -2.35 min to +2.35 min, leaving a clean 1.65-min margin to the 5-min batons),
+        // matching the exact width and framing in reference image 114692.jpg!
+        const majorNumbers = [10, 20, 30, 40, 50];
+        const minStepRad = (Math.PI * 2) / 60; // 6 degrees per minute dot
+        const halfSpanRad = 2.35 * minStepRad; // 4.7 minute-dot intervals total tangential width
+        const gapHalfRad = 0.24 * minStepRad;  // Crisp inter-digit spacing between tens and ones
+
+        majorNumbers.forEach((num) => {
+          const centerTheta = num * minStepRad;
+          const str = String(num);
+          const tensChar = str[0];
+          const onesChar = str[1];
+
+          // Left digit (tens) & Right digit (ones) curved along the bezel ring
+          drawPolarBezelDigit(
+            ctx,
+            tensChar,
+            centerTheta - halfSpanRad,
+            centerTheta - gapHalfRad,
+            numOuterR,
+            numInnerR
+          );
+          drawPolarBezelDigit(
+            ctx,
+            onesChar,
+            centerTheta + gapHalfRad,
+            centerTheta + halfSpanRad,
+            numOuterR,
+            numInnerR
+          );
+        });
+
+        ctx.restore();
+
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.encoding = THREE.sRGBEncoding;
+        tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+        return tex;
+      }
+
+      /**
+       * 4096x4096 Laser-Engraved Wave Dial supporting 4 color themes:
+       * - black, green, blue, cream (auto-switches text & minute track to dark charcoal on cream)
+       */
+      function createDialTextures4096(themeKey) {
+        const theme = DIAL_THEMES[themeKey] || DIAL_THEMES.black;
+        const size = 4096;
+        const c = size / 2;
+
+        const colCanvas = document.createElement('canvas');
+        colCanvas.width = size; colCanvas.height = size;
+        const ctx = colCanvas.getContext('2d');
+
+        const bumpCanvas = document.createElement('canvas');
+        bumpCanvas.width = size; bumpCanvas.height = size;
+        const bctx = bumpCanvas.getContext('2d');
+
+        const roughCanvas = document.createElement('canvas');
+        roughCanvas.width = size; roughCanvas.height = size;
+        const rctx = roughCanvas.getContext('2d');
+
+        // Base color
+        ctx.fillStyle = theme.dialBg;
+        ctx.fillRect(0, 0, size, size);
+        bctx.fillStyle = '#ececec';
+        bctx.fillRect(0, 0, size, size);
+        rctx.fillStyle = '#a4a4a4';
+        rctx.fillRect(0, 0, size, size);
+
+        // Laser-engraved sinusoidal waves
+        const waveRows = 26;
+        const spacing = (size * 0.88) / waveRows;
+        const amp = spacing * 0.44;
+        const freq = (Math.PI * 2 * 6.0) / size;
+
+        function strokeWaves(tctx, color, width) {
+          tctx.save();
+          tctx.beginPath();
+          tctx.arc(c, c, size * 0.448, 0, Math.PI * 2);
+          tctx.clip();
+          tctx.strokeStyle = color;
+          tctx.lineWidth = width;
+          tctx.lineCap = 'round';
+          for (let i = -2; i <= waveRows + 2; i++) {
+            const baseY = size * 0.06 + i * spacing;
+            tctx.beginPath();
+            for (let x = 0; x <= size; x += 20) {
+              const y = baseY + Math.sin(x * freq) * amp;
+              if (x === 0) tctx.moveTo(x, y);
+              else tctx.lineTo(x, y);
+            }
+            tctx.stroke();
+          }
+          tctx.restore();
+        }
+        strokeWaves(ctx, theme.waveColor, 26);
+        strokeWaves(bctx, '#2d2d2d', 24);
+        strokeWaves(rctx, '#dcdcdc', 26);
+
+        // Outer crisp minute track
+        const outerR = size * 0.484;
+        const innerMinor = size * 0.454;
+        const innerMajor = size * 0.422;
+        ctx.save();
+        ctx.translate(c, c);
+        ctx.strokeStyle = theme.textPrimary;
+        for (let i = 0; i < 60; i++) {
+          const angle = (i / 60) * Math.PI * 2 - Math.PI / 2;
+          const isMajor = i % 5 === 0;
+          ctx.beginPath();
+          ctx.lineWidth = isMajor ? 18 : 9;
+          ctx.moveTo(Math.cos(angle) * outerR, Math.sin(angle) * outerR);
+          ctx.lineTo(Math.cos(angle) * (isMajor ? innerMajor : innerMinor), Math.sin(angle) * (isMajor ? innerMajor : innerMinor));
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // Subtle matte backing pads under upper & lower text blocks so wave grooves never reduce contrast
+        ctx.fillStyle = theme.padBg;
+        ctx.beginPath();
+        ctx.ellipse(c, c - size * 0.165, size * 0.24, size * 0.125, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.ellipse(c, c + size * 0.22, size * 0.24, size * 0.088, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // High-contrast typography
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = theme.textPrimary;
+
+        ctx.font = '600 320px Georgia, "Times New Roman", serif';
+        ctx.fillText('Ω', c, c - size * 0.245);
+
+        ctx.font = '800 218px Inter, Arial, sans-serif';
+        ctx.fillText('OMEGA', c, c - size * 0.162);
+
+        ctx.font = 'italic 600 164px Georgia, "Times New Roman", serif';
+        ctx.fillStyle = theme.textSecondary;
+        ctx.fillText('Seamaster', c, c - size * 0.102);
+
+        ctx.font = '700 72px Inter, Arial, sans-serif';
+        ctx.fillStyle = theme.textSecondary;
+        ctx.fillText('P R O F E S S I O N A L', c, c - size * 0.058);
+
+        ctx.fillStyle = theme.textSecondary;
+        ctx.font = '700 84px Inter, Arial, sans-serif';
+        ctx.fillText('CO-AXIAL', c, c + size * 0.175);
+        ctx.font = '700 76px Inter, Arial, sans-serif';
+        ctx.fillText('MASTER CHRONOMETER', c, c + size * 0.218);
+        ctx.font = '700 94px Inter, Arial, sans-serif';
+        ctx.fillText('300m / 1000ft', c, c + size * 0.264);
+
+        ctx.fillStyle = theme.textPrimary;
+        ctx.font = '700 54px Inter, Arial, sans-serif';
+        ctx.save();
+        ctx.translate(c - size * 0.098, c + size * 0.435);
+        ctx.rotate(0.2);
+        ctx.fillText('SWISS', 0, 0);
+        ctx.restore();
+        ctx.save();
+        ctx.translate(c + size * 0.098, c + size * 0.435);
+        ctx.rotate(-0.2);
+        ctx.fillText('MADE', 0, 0);
+        ctx.restore();
+
+        const maxAniso = renderer.capabilities.getMaxAnisotropy();
+        const map = new THREE.CanvasTexture(colCanvas);
+        map.encoding = THREE.sRGBEncoding;
+        map.anisotropy = maxAniso;
+
+        const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+        bumpMap.anisotropy = maxAniso;
+
+        const roughnessMap = new THREE.CanvasTexture(roughCanvas);
+        roughnessMap.anisotropy = maxAniso;
+
+        return { map, bumpMap, roughnessMap };
+      }
+
+      /**
+       * Satin-brushed SS 904L steel roughness & bump map
+       */
+      function createSS904LBrushedMap() {
+        const size = 1024;
+        const canvas = document.createElement('canvas');
+        canvas.width = size; canvas.height = size;
+        const ctx = canvas.getContext('2d');
+
+        ctx.fillStyle = 'rgb(96, 96, 96)';
+        ctx.fillRect(0, 0, size, size);
+
+        for (let y = 0; y < size; y++) {
+          const v = 84 + Math.floor(Math.random() * 24);
+          ctx.fillStyle = `rgb(${v},${v},${v})`;
+          ctx.fillRect(0, y, size, 1);
+        }
+        for (let i = 0; i < 420; i++) {
+          const y = Math.random() * size;
+          const x = Math.random() * size;
+          const w = 100 + Math.random() * 340;
+          const v = 78 + Math.floor(Math.random() * 34);
+          ctx.fillStyle = `rgba(${v},${v},${v},0.42)`;
+          ctx.fillRect(x, y, w, 1);
+        }
+
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(2, 2);
+        tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+        return tex;
+      }
+
+      /**
+       * Woven 5-stripe Black/White/Black/White/Black NATO Nylon Texture with Twill Weave
+       */
+      function createNatoNylonTextures() {
+        const w = 1024;
+        const h = 2048;
+
+        const colCanvas = document.createElement('canvas');
+        colCanvas.width = w; colCanvas.height = h;
+        const ctx = colCanvas.getContext('2d');
+
+        const bumpCanvas = document.createElement('canvas');
+        bumpCanvas.width = w; bumpCanvas.height = h;
+        const bctx = bumpCanvas.getContext('2d');
+
+        const roughCanvas = document.createElement('canvas');
+        roughCanvas.width = w; roughCanvas.height = h;
+        const rctx = roughCanvas.getContext('2d');
+
+        const stripeW = w / 5;
+        const colors = ['#111316', '#e6e7e9', '#111316', '#e6e7e9', '#111316'];
+        for (let i = 0; i < 5; i++) {
+          ctx.fillStyle = colors[i];
+          ctx.fillRect(i * stripeW, 0, stripeW + 1, h);
+        }
+
+        bctx.fillStyle = '#808080';
+        bctx.fillRect(0, 0, w, h);
+        rctx.fillStyle = '#ededed';
+        rctx.fillRect(0, 0, w, h);
+
+        const cellX = 12;
+        const cellY = 12;
+        for (let y = 0; y < h; y += cellY) {
+          for (let x = 0; x < w; x += cellX) {
+            const diag = ((x / cellX + y / cellY) % 4);
+            const raised = diag < 2;
+            const bVal = raised ? 230 : 65;
+            bctx.fillStyle = `rgb(${bVal},${bVal},${bVal})`;
+            bctx.fillRect(x, y, cellX - 1, cellY - 1);
+
+            ctx.fillStyle = raised ? 'rgba(255,255,255,0.055)' : 'rgba(0,0,0,0.12)';
+            ctx.fillRect(x, y, cellX - 1, cellY - 1);
+          }
+        }
+
+        ctx.fillStyle = 'rgba(0,0,0,0.35)';
+        ctx.fillRect(0, 0, 14, h);
+        ctx.fillRect(w - 14, 0, 14, h);
+        ctx.strokeStyle = 'rgba(210,210,210,0.18)';
+        ctx.lineWidth = 4;
+        ctx.setLineDash([18, 12]);
+        ctx.beginPath();
+        ctx.moveTo(22, 0); ctx.lineTo(22, h);
+        ctx.moveTo(w - 22, 0); ctx.lineTo(w - 22, h);
+        ctx.stroke();
+
+        const maxAniso = renderer.capabilities.getMaxAnisotropy();
+        const map = new THREE.CanvasTexture(colCanvas);
+        map.encoding = THREE.sRGBEncoding;
+        map.wrapS = THREE.ClampToEdgeWrapping;
+        map.wrapT = THREE.RepeatWrapping;
+        map.repeat.set(1, 2.0);
+        map.anisotropy = maxAniso;
+
+        const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+        bumpMap.wrapS = THREE.RepeatWrapping;
+        bumpMap.wrapT = THREE.RepeatWrapping;
+        bumpMap.repeat.set(1, 2.0);
+        bumpMap.anisotropy = maxAniso;
+
+        const roughnessMap = new THREE.CanvasTexture(roughCanvas);
+        roughnessMap.wrapS = THREE.RepeatWrapping;
+        roughnessMap.wrapT = THREE.RepeatWrapping;
+        roughnessMap.repeat.set(1, 2.0);
+
+        return { map, bumpMap, roughnessMap };
+      }
+
+      function createKeeperOmegaTexture() {
+        const w = 1024, h = 256;
+        const canvas = document.createElement('canvas');
+        canvas.width = w; canvas.height = h;
+        const ctx = canvas.getContext('2d');
+
+        ctx.fillStyle = '#cfd2d6';
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = '#40444a';
+        ctx.font = '600 112px Inter, Arial, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('O M E G A', w / 2, h / 2 + 4);
+
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.encoding = THREE.sRGBEncoding;
+        return tex;
+      }
+
+      function createCrownLogoTexture() {
+        const size = 512;
+        const canvas = document.createElement('canvas');
+        canvas.width = size; canvas.height = size;
+        const ctx = canvas.getContext('2d');
+
+        ctx.fillStyle = '#c8cace';
+        ctx.fillRect(0, 0, size, size);
+
+        ctx.beginPath();
+        ctx.arc(size / 2, size / 2, size * 0.43, 0, Math.PI * 2);
+        ctx.strokeStyle = '#52555a';
+        ctx.lineWidth = 14;
+        ctx.stroke();
+
+        ctx.fillStyle = '#202226';
+        ctx.font = '700 265px Georgia, serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('Ω', size / 2, size / 2 + 12);
+
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.encoding = THREE.sRGBEncoding;
+        return tex;
+      }
+
+      // =========================================================================
+      // 5. NEUTRAL PBR MATERIALS (ZERO BLUE CAST + ULTRA-CLEAR HIGH-TRANS SAPPHIRE)
+      // =========================================================================
+      function createMaterials() {
+        const brushedMap = createSS904LBrushedMap();
+        const theme = DIAL_THEMES[STATE.dialTheme] || DIAL_THEMES.black;
+        const dialTex = createDialTextures4096(STATE.dialTheme);
+        const bezelTex = createBezelTexture4096(theme.bezelBg);
+        const natoTex = createNatoNylonTextures();
+        const keeperTex = createKeeperOmegaTexture();
+        const crownLogoTex = createCrownLogoTexture();
+
+        return {
+          steelPolished: new THREE.MeshStandardMaterial({
+            color: 0xe6e6e6,
+            metalness: 0.96,
+            roughness: 0.14,
+            envMapIntensity: 0.92,
+            side: THREE.DoubleSide
+          }),
+          steelBrushed: new THREE.MeshStandardMaterial({
+            color: 0xd9d9d9,
+            metalness: 0.92,
+            roughness: 0.36,
+            roughnessMap: brushedMap,
+            bumpMap: brushedMap,
+            bumpScale: 0.025,
+            envMapIntensity: 0.78,
+            side: THREE.DoubleSide
+          }),
+          ceramicBezel: new THREE.MeshPhysicalMaterial({
+            map: bezelTex,
+            color: 0xffffff,
+            metalness: 0.06,
+            roughness: 0.09,
+            clearcoat: 0.55,
+            clearcoatRoughness: 0.08,
+            reflectivity: 0.55,
+            envMapIntensity: 0.4
+          }),
+          dialMat: new THREE.MeshStandardMaterial({
+            map: dialTex.map,
+            bumpMap: dialTex.bumpMap,
+            bumpScale: 0.16,
+            roughnessMap: dialTex.roughnessMap,
+            roughness: 0.82,
+            metalness: 0.04,
+            envMapIntensity: 0.08
+          }),
+          lumeWhite: new THREE.MeshStandardMaterial({
+            color: 0xffffff,
+            roughness: 0.92,
+            metalness: 0.0,
+            envMapIntensity: 0.1
+          }),
+          // Ultra-Clear High-Transparency Domed Sapphire Crystal
+          sapphire: new THREE.MeshPhysicalMaterial({
+            color: 0xf0f6ff,
+            metalness: 0.0,
+            roughness: 0.04,
+            transparent: true,
+            opacity: 0.08,
+            clearcoat: 1.0,
+            clearcoatRoughness: 0.03,
+            reflectivity: 0.9,
+            depthWrite: false,
+            envMapIntensity: 0.65
+          }),
+          nylonNato: new THREE.MeshStandardMaterial({
+            map: natoTex.map,
+            bumpMap: natoTex.bumpMap,
+            bumpScale: 0.16,
+            roughnessMap: natoTex.roughnessMap,
+            roughness: 0.96,
+            metalness: 0.0,
+            envMapIntensity: 0.08,
+            side: THREE.DoubleSide
+          }),
+          keeperOmega: new THREE.MeshStandardMaterial({
+            map: keeperTex,
+            bumpMap: keeperTex,
+            bumpScale: 0.08,
+            metalness: 0.9,
+            roughness: 0.3,
+            envMapIntensity: 0.65
+          }),
+          crownLogo: new THREE.MeshStandardMaterial({
+            map: crownLogoTex,
+            bumpMap: crownLogoTex,
+            bumpScale: 0.12,
+            metalness: 0.9,
+            roughness: 0.28,
+            envMapIntensity: 0.68
+          })
+        };
+      }
+
+      /**
+       * Dynamically swap dial & bezel textures without resetting orbit
+       */
+      function applyDialTheme(themeKey) {
+        if (!DIAL_THEMES[themeKey] || !watchMaterials) return;
+        STATE.dialTheme = themeKey;
+        const theme = DIAL_THEMES[themeKey];
+
+        // Dispose previous dynamic textures cleanly
+        const oldDialMap = watchMaterials.dialMat.map;
+        const oldDialBump = watchMaterials.dialMat.bumpMap;
+        const oldDialRough = watchMaterials.dialMat.roughnessMap;
+        const oldBezelMap = watchMaterials.ceramicBezel.map;
+
+        const newDialTex = createDialTextures4096(themeKey);
+        const newBezelTex = createBezelTexture4096(theme.bezelBg);
+
+        watchMaterials.dialMat.map = newDialTex.map;
+        watchMaterials.dialMat.bumpMap = newDialTex.bumpMap;
+        watchMaterials.dialMat.roughnessMap = newDialTex.roughnessMap;
+        watchMaterials.dialMat.needsUpdate = true;
+
+        watchMaterials.ceramicBezel.map = newBezelTex;
+        watchMaterials.ceramicBezel.needsUpdate = true;
+
+        if (oldDialMap) oldDialMap.dispose();
+        if (oldDialBump) oldDialBump.dispose();
+        if (oldDialRough) oldDialRough.dispose();
+        if (oldBezelMap) oldBezelMap.dispose();
+
+        showToast(`Dial: ${theme.label}`);
+      }
+
+      // =========================================================================
+      // 6. SMOOTH ONE-PIECE CASE + TWISTED LYRE LUG SILHOUETTE
+      // =========================================================================
+      function buildOnePieceCaseWithLugs(M) {
+        const g = new THREE.Group();
+
+        const outer = new THREE.Shape();
+        const r = DIM.caseOuterR;
+        const lugTipY = 24.4;
+        const innerStrapX = 10.0;
+
+        outer.moveTo(innerStrapX, 18.0);
+        outer.lineTo(innerStrapX, lugTipY - 0.6);
+        outer.quadraticCurveTo(innerStrapX + 0.1, lugTipY + 0.35, innerStrapX + 1.25, lugTipY + 0.25);
+        outer.quadraticCurveTo(13.0, lugTipY - 0.1, 13.7, 22.0);
+        outer.bezierCurveTo(15.2, 18.4, 21.0, 12.2, 21.0, 0);
+        outer.bezierCurveTo(21.0, -12.2, 15.2, -18.4, 13.7, -22.0);
+        outer.quadraticCurveTo(13.0, -(lugTipY - 0.1), innerStrapX + 1.25, -(lugTipY + 0.25));
+        outer.quadraticCurveTo(innerStrapX + 0.1, -(lugTipY + 0.35), innerStrapX, -(lugTipY - 0.6));
+        outer.lineTo(innerStrapX, -18.0);
+        outer.quadraticCurveTo(0, -19.2, -innerStrapX, -18.0);
+        outer.lineTo(-innerStrapX, -(lugTipY - 0.6));
+        outer.quadraticCurveTo(-(innerStrapX + 0.1), -(lugTipY + 0.35), -(innerStrapX + 1.25), -(lugTipY + 0.25));
+        outer.quadraticCurveTo(-13.0, -(lugTipY - 0.1), -13.7, -22.0);
+        outer.bezierCurveTo(-15.2, -18.4, -21.0, -12.2, -21.0, 0);
+        outer.bezierCurveTo(-21.0, 12.2, -15.2, 18.4, -13.7, 22.0);
+        outer.quadraticCurveTo(-13.0, lugTipY - 0.1, -(innerStrapX + 1.25), lugTipY + 0.25);
+        outer.quadraticCurveTo(-(innerStrapX + 0.1), lugTipY + 0.35, -innerStrapX, lugTipY - 0.6);
+        outer.lineTo(-innerStrapX, 18.0);
+        outer.quadraticCurveTo(0, 19.2, innerStrapX, 18.0);
+        outer.closePath();
+
+        const dialHole = new THREE.Path();
+        dialHole.absarc(0, 0, DIM.dialR - 0.15, 0, Math.PI * 2, true);
+        outer.holes.push(dialHole);
+
+        const bodyGeo = new THREE.ExtrudeGeometry(outer, {
+          depth: 5.2,
+          curveSegments: 48,
+          bevelEnabled: true,
+          bevelThickness: 0.45,
+          bevelSize: 0.32,
+          bevelSegments: 5
+        });
+
+        const pos = bodyGeo.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          const y = pos.getY(i);
+          const z = pos.getZ(i);
+          const absY = Math.abs(y);
+          if (absY > 17.5) {
+            const t = THREE.MathUtils.clamp((absY - 17.5) / 7.2, 0, 1);
+            const drop = Math.pow(t, 1.45) * 2.75;
+            pos.setZ(i, Math.min(z - drop, 5.12));
+          }
+        }
+        bodyGeo.computeVertexNormals();
+
+        const onePieceBody = new THREE.Mesh(bodyGeo, M.steelBrushed);
+        onePieceBody.position.z = -3.8;
+        onePieceBody.castShadow = true;
+        onePieceBody.receiveShadow = true;
+        g.add(onePieceBody);
+
+        [
+          { sx: 1, sy: 1 },
+          { sx: -1, sy: 1 },
+          { sx: 1, sy: -1 },
+          { sx: -1, sy: -1 }
+        ].forEach(({ sx, sy }) => {
+          const bevelCurve = new THREE.CatmullRomCurve3([
+            new THREE.Vector3(sx * 16.5, sy * 13.0, 1.1),
+            new THREE.Vector3(sx * 14.3, sy * 18.2, 0.85),
+            new THREE.Vector3(sx * 12.8, sy * 21.8, -0.2),
+            new THREE.Vector3(sx * 11.4, sy * 23.8, -1.65)
+          ]);
+          const bevelMesh = new THREE.Mesh(
+            new THREE.TubeGeometry(bevelCurve, 22, 0.36, 10, false),
+            M.steelPolished
+          );
+          g.add(bevelMesh);
+        });
+
+        const caseback = new THREE.Mesh(
+          new THREE.CylinderGeometry(r - 0.4, r - 1.9, 2.2, 96),
+          M.steelBrushed
+        );
+        caseback.rotation.x = Math.PI / 2;
+        caseback.position.z = -4.9;
+        g.add(caseback);
+
+        const casebackCap = new THREE.Mesh(
+          new THREE.CylinderGeometry(r - 2.0, r - 2.3, 0.7, 96),
+          M.steelPolished
+        );
+        casebackCap.rotation.x = Math.PI / 2;
+        casebackCap.position.z = -6.15;
+        g.add(casebackCap);
+
+        return g;
+      }
+
+      // =========================================================================
+      // 7. BUILD COMPLETE V8 WATCH
+      // =========================================================================
+      function buildWatch() {
+        watchMaterials = createMaterials();
+        const M = watchMaterials;
+        watchRoot = new THREE.Group();
+        scene.add(watchRoot);
+
+        // --- A & B. SEAMLESS ONE-PIECE SS 904L CASE + LUGS ---
+        const caseGroup = buildOnePieceCaseWithLugs(M);
+        watchRoot.add(caseGroup);
+
+        // --- C. SMOOTH ROUNDED ORGANIC CROWN GUARDS ---
+        [-1, 1].forEach((sy) => {
+          const cgShape = new THREE.Shape();
+          cgShape.moveTo(18.6, 8.8);
+          cgShape.bezierCurveTo(20.6, 7.6, 22.4, 6.2, 23.4, 4.4);
+          cgShape.quadraticCurveTo(23.85, 3.4, 22.9, 3.05);
+          cgShape.bezierCurveTo(21.4, 2.9, 20.1, 3.0, 18.8, 3.15);
+          cgShape.closePath();
+
+          const cg = new THREE.Mesh(
+            new THREE.ExtrudeGeometry(cgShape, {
+              depth: 4.8,
+              curveSegments: 24,
+              bevelEnabled: true,
+              bevelThickness: 0.55,
+              bevelSize: 0.35,
+              bevelSegments: 5
+            }),
+            M.steelPolished
+          );
+          cg.position.set(0, 0, -2.85);
+          cg.scale.set(1, sy, 1);
+          cg.castShadow = true;
+          caseGroup.add(cg);
+        });
+
+        // --- D. FLUTED SCREW-DOWN CROWN (3 o'clock with engraved Ω logo) ---
+        const crownGroup = new THREE.Group();
+        crownGroup.position.set(22.65, 0, -0.45);
+        caseGroup.add(crownGroup);
+
+        const crownStem = new THREE.Mesh(new THREE.CylinderGeometry(2.15, 2.15, 4.2, 32), M.steelBrushed);
+        crownStem.rotation.z = Math.PI / 2;
+        crownStem.position.x = -2.2;
+        crownGroup.add(crownStem);
+
+        const crownBody = new THREE.Mesh(new THREE.CylinderGeometry(3.45, 3.28, 3.3, 48), M.steelPolished);
+        crownBody.rotation.z = Math.PI / 2;
+        crownBody.castShadow = true;
+        crownGroup.add(crownBody);
+
+        for (let i = 0; i < 24; i++) {
+          const a = (i / 24) * Math.PI * 2;
+          const rib = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.32, 0.42), M.steelBrushed);
+          rib.position.set(0.08, Math.cos(a) * 3.36, Math.sin(a) * 3.36);
+          rib.rotation.x = -a;
+          crownGroup.add(rib);
+        }
+
+        const crownCap = new THREE.Mesh(new THREE.CircleGeometry(2.96, 48), M.crownLogo);
+        crownCap.rotation.y = Math.PI / 2;
+        crownCap.position.x = 1.67;
+        crownGroup.add(crownCap);
+
+        // --- E. CONICAL HELIUM ESCAPE VALVE (exact 10 o'clock angle) ---
+        const hevGroup = new THREE.Group();
+        const hevAngle = (150 * Math.PI) / 180;
+        hevGroup.position.set(
+          Math.cos(hevAngle) * (DIM.caseOuterR - 0.85),
+          Math.sin(hevAngle) * (DIM.caseOuterR - 0.85),
+          -0.45
+        );
+        hevGroup.rotation.z = hevAngle;
+        caseGroup.add(hevGroup);
+
+        const hevCollar = new THREE.Mesh(new THREE.CylinderGeometry(2.92, 3.04, 3.5, 36), M.steelBrushed);
+        hevCollar.rotation.z = -Math.PI / 2;
+        hevGroup.add(hevCollar);
+
+        const hevCone = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.72, 4.15, 36), M.steelPolished);
+        hevCone.rotation.z = -Math.PI / 2;
+        hevCone.position.x = 2.05;
+        hevCone.castShadow = true;
+        hevGroup.add(hevCone);
+
+        for (let i = 0; i < 18; i++) {
+          const a = (i / 18) * Math.PI * 2;
+          const rib = new THREE.Mesh(new THREE.BoxGeometry(3.15, 0.26, 0.38), M.steelBrushed);
+          rib.position.set(2.2, Math.cos(a) * 2.48, Math.sin(a) * 2.48);
+          rib.rotation.x = -a;
+          hevGroup.add(rib);
+        }
+
+        // --- F. DEEP 12-SCALLOPED STEEL BEZEL + 4096px WIDE-GLYPH CERAMIC INSERT ---
+        bezelGroup = new THREE.Group();
+        bezelGroup.position.z = DIM.bezelZ;
+        watchRoot.add(bezelGroup);
+
+        const bezelShape = new THREE.Shape();
+        const segs = 240;
+        for (let i = 0; i <= segs; i++) {
+          const a = (i / segs) * Math.PI * 2;
+          const scallopWave = Math.pow(Math.abs(Math.sin(a * 6)), 0.72);
+          const r = DIM.bezelOuterR - (1 - scallopWave) * 0.68;
+          const x = Math.cos(a) * r;
+          const y = Math.sin(a) * r;
+          if (i === 0) bezelShape.moveTo(x, y);
+          else bezelShape.lineTo(x, y);
+        }
+        const bHole = new THREE.Path();
+        bHole.absarc(0, 0, DIM.bezelInnerR - 0.12, 0, Math.PI * 2, true);
+        bezelShape.holes.push(bHole);
+
+        const bezelBase = new THREE.Mesh(
+          new THREE.ExtrudeGeometry(bezelShape, {
+            depth: 2.15,
+            curveSegments: 16,
+            bevelEnabled: true,
+            bevelThickness: 0.24,
+            bevelSize: 0.18,
+            bevelSegments: 4
+          }),
+          M.steelPolished
+        );
+        bezelBase.position.z = -0.85;
+        bezelBase.castShadow = true;
+        bezelBase.receiveShadow = true;
+        bezelGroup.add(bezelBase);
+
+        // Exact ceramic insert outer radius & 1:1 unclipped UV mapping
+        const bezelInsertOuterR = DIM.bezelOuterR - 0.55; // 21.05
+        const insertGeo = new THREE.RingGeometry(DIM.bezelInnerR, bezelInsertOuterR, 128, 1);
+        const posAttr = insertGeo.attributes.position;
+        const uvAttr = insertGeo.attributes.uv;
+        const uvScale = bezelInsertOuterR * 2.0;
+        for (let i = 0; i < posAttr.count; i++) {
+          const x = posAttr.getX(i);
+          const y = posAttr.getY(i);
+          uvAttr.setXY(i, (x / uvScale) * 0.99 + 0.5, (y / uvScale) * 0.99 + 0.5);
+        }
+        const ceramicInsert = new THREE.Mesh(insertGeo, M.ceramicBezel);
+        ceramicInsert.position.z = 1.62;
+        bezelGroup.add(ceramicInsert);
+
+        // Luminous pearl pip centered precisely inside the 12 o'clock inverted triangle (y = 18.45)
+        const pearlRim = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.07, 16, 32), M.steelPolished);
+        pearlRim.position.set(0, 18.45, 1.66);
+        bezelGroup.add(pearlRim);
+
+        const pearlFill = new THREE.Mesh(new THREE.SphereGeometry(0.38, 24, 24), M.lumeWhite);
+        pearlFill.scale.set(1, 1, 0.48);
+        pearlFill.position.set(0, 18.45, 1.69);
+        bezelGroup.add(pearlFill);
+
+        // --- G. 4096px HIGH-CONTRAST WAVE DIAL ---
+        const dialDisc = new THREE.Mesh(new THREE.CircleGeometry(DIM.dialR + 0.15, 96), M.dialMat);
+        dialDisc.position.z = DIM.dialZ;
+        dialDisc.receiveShadow = true;
+        watchRoot.add(dialDisc);
+
+        const rehaut = new THREE.Mesh(
+          new THREE.CylinderGeometry(DIM.bezelInnerR, DIM.bezelInnerR - 0.05, 2.95, 96, 1, true),
+          M.steelPolished
+        );
+        rehaut.rotation.x = Math.PI / 2;
+        rehaut.position.z = 2.86;
+        watchRoot.add(rehaut);
+
+        // --- H. APPLIED 3D RAISED INDICES ---
+        const idxR = 12.0;
+
+        function addBaton(x, y, w, h) {
+          const g = new THREE.Group();
+          g.position.set(x, y, DIM.indicesZ);
+          g.add(
+            new THREE.Mesh(new THREE.BoxGeometry(w + 0.34, h + 0.34, 0.44), M.steelPolished),
+            new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.52), M.lumeWhite)
+          );
+          watchRoot.add(g);
+        }
+
+        function addDot(hour) {
+          const a = Math.PI / 2 - (hour / 12) * Math.PI * 2;
+          const g = new THREE.Group();
+          g.position.set(Math.cos(a) * idxR, Math.sin(a) * idxR, DIM.indicesZ);
+          const rim = new THREE.Mesh(new THREE.CylinderGeometry(1.22, 1.3, 0.44, 32), M.steelPolished);
+          rim.rotation.x = Math.PI / 2;
+          const fill = new THREE.Mesh(new THREE.CylinderGeometry(1.04, 1.04, 0.52, 32), M.lumeWhite);
+          fill.rotation.x = Math.PI / 2;
+          g.add(rim, fill);
+          watchRoot.add(g);
+        }
+
+        addBaton(-1.02, idxR - 0.15, 1.16, 3.08);
+        addBaton(1.02, idxR - 0.15, 1.16, 3.08);
+        addBaton(idxR - 0.15, 0, 3.08, 1.4);
+        addBaton(0, -(idxR - 0.15), 1.4, 3.08);
+        addBaton(-(idxR - 0.15), 0, 3.08, 1.4);
+        [1, 2, 4, 5, 7, 8, 10, 11].forEach(addDot);
+
+        // --- I. SHARP SKELETONIZED SWORD HANDS & CLEAN PINION ---
+        hourHandPivot = new THREE.Group();
+        hourHandPivot.position.z = 2.35;
+        watchRoot.add(hourHandPivot);
+
+        const hourShape = new THREE.Shape();
+        hourShape.moveTo(-0.78, -1.7);
+        hourShape.lineTo(-1.1, 5.4);
+        hourShape.lineTo(0, 8.95);
+        hourShape.lineTo(1.1, 5.4);
+        hourShape.lineTo(0.78, -1.7);
+        hourShape.closePath();
+        const hourSlot = new THREE.Path();
+        hourSlot.moveTo(-0.38, 0.75);
+        hourSlot.lineTo(-0.54, 5.0);
+        hourSlot.lineTo(0.54, 5.0);
+        hourSlot.lineTo(0.38, 0.75);
+        hourSlot.closePath();
+        hourShape.holes.push(hourSlot);
+        hourHandPivot.add(new THREE.Mesh(
+          new THREE.ExtrudeGeometry(hourShape, { depth: 0.24, bevelEnabled: true, bevelThickness: 0.045, bevelSize: 0.035, bevelSegments: 2 }),
+          M.steelPolished
+        ));
+
+        const hTipShape = new THREE.Shape();
+        hTipShape.moveTo(-0.82, 5.25);
+        hTipShape.lineTo(0, 8.28);
+        hTipShape.lineTo(0.82, 5.25);
+        hTipShape.closePath();
+        hourHandPivot.add(new THREE.Mesh(new THREE.ExtrudeGeometry(hTipShape, { depth: 0.3, bevelEnabled: false }), M.lumeWhite));
+
+        minuteHandPivot = new THREE.Group();
+        minuteHandPivot.position.z = 2.82;
+        watchRoot.add(minuteHandPivot);
+
+        const minShape = new THREE.Shape();
+        minShape.moveTo(-0.58, -1.8);
+        minShape.lineTo(-0.9, 9.35);
+        minShape.lineTo(0, 13.0);
+        minShape.lineTo(0.9, 9.35);
+        minShape.lineTo(0.58, -1.8);
+        minShape.closePath();
+        const minSlot = new THREE.Path();
+        minSlot.moveTo(-0.28, 0.85);
+        minSlot.lineTo(-0.44, 8.8);
+        minSlot.lineTo(0.44, 8.8);
+        minSlot.lineTo(0.28, 0.85);
+        minSlot.closePath();
+        minShape.holes.push(minSlot);
+        minuteHandPivot.add(new THREE.Mesh(
+          new THREE.ExtrudeGeometry(minShape, { depth: 0.22, bevelEnabled: true, bevelThickness: 0.045, bevelSize: 0.035, bevelSegments: 2 }),
+          M.steelPolished
+        ));
+
+        const mTipShape = new THREE.Shape();
+        mTipShape.moveTo(-0.65, 9.15);
+        mTipShape.lineTo(0, 12.28);
+        mTipShape.lineTo(0.65, 9.15);
+        mTipShape.closePath();
+        minuteHandPivot.add(new THREE.Mesh(new THREE.ExtrudeGeometry(mTipShape, { depth: 0.28, bevelEnabled: false }), M.lumeWhite));
+
+        secondHandPivot = new THREE.Group();
+        secondHandPivot.position.z = 3.28;
+        watchRoot.add(secondHandPivot);
+
+        const secShaft = new THREE.Mesh(new THREE.BoxGeometry(0.2, 18.0, 0.15), M.steelPolished);
+        secShaft.position.y = 4.6;
+        secondHandPivot.add(secShaft);
+
+        const counterWeight = new THREE.Mesh(new THREE.BoxGeometry(0.5, 2.7, 0.16), M.steelPolished);
+        counterWeight.position.y = -3.35;
+        secondHandPivot.add(counterWeight);
+
+        const lollipopRim = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.2, 24), M.steelPolished);
+        lollipopRim.rotation.x = Math.PI / 2;
+        lollipopRim.position.y = 9.4;
+        secondHandPivot.add(lollipopRim);
+
+        const lollipopLume = new THREE.Mesh(new THREE.CylinderGeometry(0.78, 0.78, 0.26, 24), M.lumeWhite);
+        lollipopLume.rotation.x = Math.PI / 2;
+        lollipopLume.position.y = 9.4;
+        secondHandPivot.add(lollipopLume);
+
+        const centerPin = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.82, 0.72, 24), M.steelPolished);
+        centerPin.rotation.x = Math.PI / 2;
+        centerPin.position.z = 3.22;
+        watchRoot.add(centerPin);
+
+        // --- J. FLUSH-FITTED ULTRA-CLEAR HIGH-TRANSPARENCY DOMED SAPPHIRE CRYSTAL ---
+        const crystalPoints = [];
+        const domeSteps = 32;
+        const edgeZ = DIM.bezelInsertZ - 0.04;
+        const domeHeight = 1.48;
+        for (let i = 0; i <= domeSteps; i++) {
+          const t = i / domeSteps;
+          crystalPoints.push(new THREE.Vector2(t * DIM.crystalR, edgeZ + domeHeight * Math.cos(t * Math.PI * 0.5)));
+        }
+        const crystalGeo = new THREE.LatheGeometry(crystalPoints, 128);
+        crystalGeo.rotateX(Math.PI / 2);
+        watchRoot.add(new THREE.Mesh(crystalGeo, M.sapphire));
+
+        // Subtle crisp rim bevel catchlight right where the sapphire meets the ceramic bezel lip
+        const crystalRimGlint = new THREE.Mesh(
+          new THREE.TorusGeometry(DIM.crystalR - 0.06, 0.045, 12, 128),
+          M.steelPolished
+        );
+        crystalRimGlint.position.z = edgeZ + 0.02;
+        watchRoot.add(crystalRimGlint);
+
+        // --- K. CONTINUOUS ONE-PIECE 5-STRIPE WOVEN NYLON NATO STRAP (Hidden Spring Bars) ---
+        function createKeeperLoop(width, height, thickness, hasOmegaText) {
+          const kGroup = new THREE.Group();
+          const barLen = width + 2.4;
+
+          const topBar = new THREE.Mesh(new THREE.BoxGeometry(barLen, height, thickness), M.steelBrushed);
+          topBar.position.z = 1.55;
+          const botBar = topBar.clone();
+          botBar.position.z = -1.55;
+          const leftSide = new THREE.Mesh(new THREE.BoxGeometry(thickness, height, 3.1 + thickness), M.steelPolished);
+          leftSide.position.x = -barLen / 2 + thickness / 2;
+          const rightSide = leftSide.clone();
+          rightSide.position.x = barLen / 2 - thickness / 2;
+          kGroup.add(topBar, botBar, leftSide, rightSide);
+
+          if (hasOmegaText) {
+            const plate = new THREE.Mesh(new THREE.PlaneGeometry(barLen - 1.2, height - 0.4), M.keeperOmega);
+            plate.position.set(0, 0, 1.55 + thickness / 2 + 0.03);
+            kGroup.add(plate);
+          }
+          return kGroup;
+        }
+
+        function createNatoSide(isTop) {
+          const pivot = new THREE.Group();
+          const dir = isTop ? 1 : -1;
+          pivot.position.set(0, dir * 18.2, -1.65);
+
+          const wrapSleeve = new THREE.Mesh(
+            new THREE.CylinderGeometry(1.45, 1.45, DIM.lugWidth + 0.05, 24),
+            M.nylonNato
+          );
+          wrapSleeve.rotation.z = Math.PI / 2;
+          wrapSleeve.position.set(0, dir * 4.4, 0.05);
+          wrapSleeve.castShadow = true;
+          pivot.add(wrapSleeve);
+
+          const len = isTop ? 37.5 : 43.0;
+          const strapMesh = new THREE.Mesh(
+            new THREE.BoxGeometry(DIM.lugWidth, len, 1.85),
+            M.nylonNato
+          );
+          strapMesh.position.set(0, dir * (len * 0.5), 0.15);
+          strapMesh.castShadow = true;
+          strapMesh.receiveShadow = true;
+          pivot.add(strapMesh);
+
+          if (isTop) {
+            const upperKeeper = createKeeperLoop(DIM.lugWidth, 2.8, 1.05, false);
+            upperKeeper.position.set(0, len - 3.6, 0.15);
+            pivot.add(upperKeeper);
+
+            const foldedTail = new THREE.Mesh(new THREE.BoxGeometry(DIM.lugWidth - 0.15, 10.5, 1.3), M.nylonNato);
+            foldedTail.position.set(0, len - 8.6, 1.45);
+            pivot.add(foldedTail);
+          } else {
+            const omegaKeeper = createKeeperLoop(DIM.lugWidth, 5.2, 1.15, true);
+            omegaKeeper.position.set(0, dir * (len - 10.8), 0.15);
+            pivot.add(omegaKeeper);
+
+            const endKeeper = createKeeperLoop(DIM.lugWidth, 2.6, 1.0, false);
+            endKeeper.position.set(0, dir * (len - 4.0), 0.15);
+            pivot.add(endKeeper);
+          }
+
+          watchRoot.add(pivot);
+          return pivot;
+        }
+
+        const backBridge = new THREE.Mesh(
+          new THREE.BoxGeometry(DIM.lugWidth, 40.0, 1.35),
+          M.nylonNato
+        );
+        backBridge.position.set(0, 0, -6.95);
+        backBridge.receiveShadow = true;
+        watchRoot.add(backBridge);
+
+        strapTopPivot = createNatoSide(true);
+        strapBottomPivot = createNatoSide(false);
+        applyStrapAngle(STATE.strapAngleDeg);
+      }
+
+      function applyStrapAngle(deg) {
+        const rad = THREE.MathUtils.degToRad(deg);
+        if (strapTopPivot) strapTopPivot.rotation.x = -rad;
+        if (strapBottomPivot) strapBottomPivot.rotation.x = rad;
+      }
+
+      // =========================================================================
+      // 8. REAL-TIME HANDS MOTION (new Date())
+      // =========================================================================
+      function updateHands() {
+        const now = new Date();
+        const s = now.getSeconds() + now.getMilliseconds() / 1000;
+        const m = now.getMinutes() + s / 60;
+        const h = (now.getHours() % 12) + m / 60;
+
+        if (secondHandPivot) secondHandPivot.rotation.z = -(s / 60) * Math.PI * 2;
+        if (minuteHandPivot) minuteHandPivot.rotation.z = -(m / 60) * Math.PI * 2;
+        if (hourHandPivot) hourHandPivot.rotation.z = -(h / 12) * Math.PI * 2;
+      }
+
+      // =========================================================================
+      // 9. HAND-WRITTEN SMOOTH ORBIT CONTROLS
+      // =========================================================================
+      function initOrbitControls(domEl) {
+        const pointers = new Map();
+        let prevPinchDist = 0;
+
+        domEl.addEventListener('pointerdown', (e) => {
+          pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, button: e.button });
+          STATE.isDragging = true;
+          domEl.setPointerCapture(e.pointerId);
+        });
+
+        domEl.addEventListener('pointermove', (e) => {
+          if (!pointers.has(e.pointerId)) return;
+          const prev = pointers.get(e.pointerId);
+          const dx = e.clientX - prev.x;
+          const dy = e.clientY - prev.y;
+          prev.x = e.clientX;
+          prev.y = e.clientY;
+
+          if (pointers.size === 2) {
+            const pts = Array.from(pointers.values());
+            const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+            if (prevPinchDist > 0) {
+              orbit.goal.radius = THREE.MathUtils.clamp(
+                orbit.goal.radius - (dist - prevPinchDist) * 0.25,
+                orbit.minRadius,
+                orbit.maxRadius
+              );
+            }
+            prevPinchDist = dist;
+            return;
+          }
+
+          if (prev.button === 2 || e.shiftKey) {
+            const panSpeed = orbit.spherical.radius * 0.0016;
+            const right = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 0);
+            const up = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 1);
+            orbit.targetGoal.addScaledVector(right, -dx * panSpeed);
+            orbit.targetGoal.addScaledVector(up, dy * panSpeed);
+          } else {
+            orbit.goal.theta -= dx * 0.0072;
+            orbit.goal.phi = THREE.MathUtils.clamp(orbit.goal.phi - dy * 0.0072, orbit.minPhi, orbit.maxPhi);
+          }
+        });
+
+        const endPointer = (e) => {
+          pointers.delete(e.pointerId);
+          if (pointers.size < 2) prevPinchDist = 0;
+          if (pointers.size === 0) STATE.isDragging = false;
+        };
+        domEl.addEventListener('pointerup', endPointer);
+        domEl.addEventListener('pointercancel', endPointer);
+        domEl.addEventListener('contextmenu', (e) => e.preventDefault());
+
+        domEl.addEventListener('wheel', (e) => {
+          e.preventDefault();
+          orbit.goal.radius = THREE.MathUtils.clamp(
+            orbit.goal.radius + e.deltaY * 0.052,
+            orbit.minRadius,
+            orbit.maxRadius
+          );
+        }, { passive: false });
+      }
+
+      // =========================================================================
+      // 10. HAND-WRITTEN ASCII STL EXPORTER (Downloads Seamaster_300M_V8.stl.txt)
+      // =========================================================================
+      function exportWatchToSTL() {
+        try {
+          watchRoot.updateMatrixWorld(true);
+          const lines = ['solid Seamaster_300M_V8'];
+          const vA = new THREE.Vector3();
+          const vB = new THREE.Vector3();
+          const vC = new THREE.Vector3();
+          const cb = new THREE.Vector3();
+          const ab = new THREE.Vector3();
+
+          watchRoot.traverse((obj) => {
+            if (!obj.isMesh || !obj.geometry) return;
+            if (obj.material && obj.material.transparent && obj.material.opacity < 0.1) return;
+
+            const pos = obj.geometry.attributes.position;
+            if (!pos) return;
+            const idx = obj.geometry.index;
+            const mat = obj.matrixWorld;
+
+            const emitTri = (a, b, c) => {
+              vA.fromBufferAttribute(pos, a).applyMatrix4(mat);
+              vB.fromBufferAttribute(pos, b).applyMatrix4(mat);
+              vC.fromBufferAttribute(pos, c).applyMatrix4(mat);
+              cb.subVectors(vC, vB);
+              ab.subVectors(vA, vB);
+              cb.cross(ab).normalize();
+              if (Number.isNaN(cb.x)) cb.set(0, 0, 1);
+
+              lines.push(`facet normal ${cb.x.toFixed(5)} ${cb.y.toFixed(5)} ${cb.z.toFixed(5)}`);
+              lines.push('  outer loop');
+              lines.push(`    vertex ${vA.x.toFixed(4)} ${vA.y.toFixed(4)} ${vA.z.toFixed(4)}`);
+              lines.push(`    vertex ${vB.x.toFixed(4)} ${vB.y.toFixed(4)} ${vB.z.toFixed(4)}`);
+              lines.push(`    vertex ${vC.x.toFixed(4)} ${vC.y.toFixed(4)} ${vC.z.toFixed(4)}`);
+              lines.push('  endloop');
+              lines.push('endfacet');
+            };
+
+            if (idx) {
+              for (let i = 0; i < idx.count; i += 3) emitTri(idx.getX(i), idx.getX(i + 1), idx.getX(i + 2));
+            } else {
+              for (let i = 0; i < pos.count; i += 3) emitTri(i, i + 1, i + 2);
+            }
+          });
+
+          lines.push('endsolid Seamaster_300M_V8');
+          const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'Seamaster_300M_V8.stl.txt';
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          showToast('Saved Seamaster_300M_V8.stl.txt');
+        } catch (err) {
+          console.error('STL export error:', err);
+          showToast('STL export failed');
+        }
+      }
+
+      // =========================================================================
+      // 11. UI CONTROLS BINDING
+      // =========================================================================
+      function bindUI() {
+        settingsToggle.addEventListener('click', () => {
+          const isCollapsed = settingsPanel.classList.toggle('collapsed');
+          settingsToggle.setAttribute('aria-expanded', String(!isCollapsed));
+        });
+
+        autospinToggle.addEventListener('click', () => {
+          STATE.autoSpin = !STATE.autoSpin;
+          autospinToggle.setAttribute('aria-checked', String(STATE.autoSpin));
+          autospinToggle.classList.toggle('bg-sky-500', STATE.autoSpin);
+          autospinToggle.classList.toggle('bg-slate-600', !STATE.autoSpin);
+          autospinKnob.classList.toggle('translate-x-6', STATE.autoSpin);
+          autospinKnob.classList.toggle('translate-x-1', !STATE.autoSpin);
+        });
+
+        bezelSlider.addEventListener('input', (e) => {
+          STATE.bezelDeg = parseFloat(e.target.value);
+          bezelValue.textContent = `${Math.round(STATE.bezelDeg)}°`;
+          if (bezelGroup) bezelGroup.rotation.z = THREE.MathUtils.degToRad(STATE.bezelDeg);
+        });
+
+        strapSlider.addEventListener('input', (e) => {
+          STATE.strapAngleDeg = parseFloat(e.target.value);
+          strapValue.textContent = `${Math.round(STATE.strapAngleDeg)}°`;
+          applyStrapAngle(STATE.strapAngleDeg);
+        });
+
+        // Dial Color Swatches
+        document.querySelectorAll('.dial-swatch').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const themeKey = btn.getAttribute('data-dial');
+            applyDialTheme(themeKey);
+
+            document.querySelectorAll('.dial-swatch').forEach((b) => {
+              b.classList.remove('ring-2', 'ring-sky-400');
+              b.classList.add('ring-1', 'ring-white/12');
+            });
+            btn.classList.remove('ring-1', 'ring-white/12');
+            btn.classList.add('ring-2', 'ring-sky-400');
+          });
+        });
+
+        // Background Swatches
+        document.querySelectorAll('.bg-swatch').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const mode = btn.getAttribute('data-bg');
+            STATE.bgMode = mode;
+
+            container.className = `bg-${mode}`;
+            oceanCanvas.classList.toggle('active', mode === 'ocean');
+            hudRoot.classList.toggle('hud-light', mode === 'light');
+
+            document.querySelectorAll('.bg-swatch').forEach((b) => {
+              b.classList.remove('ring-2', 'ring-sky-400');
+              b.classList.add('ring-1', 'ring-white/12');
+            });
+            btn.classList.remove('ring-1', 'ring-white/12');
+            btn.classList.add('ring-2', 'ring-sky-400');
+          });
+        });
+
+        resetViewBtn.addEventListener('click', () => {
+          orbit.goal.radius = 88;
+          orbit.goal.theta = 0.14;
+          orbit.goal.phi = 1.42;
+          orbit.targetGoal.set(0, 0, 0);
+          showToast('View reset');
+        });
+
+        exportStlBtn.addEventListener('click', exportWatchToSTL);
+      }
+
+      // =========================================================================
+      // 12. INITIALIZATION & ANIMATION LOOP
+      // =========================================================================
+      let lastTime = performance.now();
+
+      function initScene() {
+        initOceanCanvas();
+        scene = new THREE.Scene();
+
+        const w = container.clientWidth || window.innerWidth;
+        const h = container.clientHeight || window.innerHeight;
+        camera = new THREE.PerspectiveCamera(32, w / h, 0.5, 500);
+
+        renderer = new THREE.WebGLRenderer({
+          antialias: true,
+          alpha: true,
+          powerPreference: 'high-performance'
+        });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 3));
+        renderer.setSize(w, h);
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 0.95;
+        renderer.outputEncoding = THREE.sRGBEncoding;
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        container.appendChild(renderer.domElement);
+
+        buildNeutralStudioEnv();
+
+        scene.add(new THREE.AmbientLight(0xffffff, 0.42));
+
+        const keyLight = new THREE.DirectionalLight(0xffffff, 1.15);
+        keyLight.position.set(24, 34, 48);
+        keyLight.castShadow = true;
+        keyLight.shadow.mapSize.set(2048, 2048);
+        keyLight.shadow.camera.near = 5;
+        keyLight.shadow.camera.far = 140;
+        const s = 42;
+        keyLight.shadow.camera.left = -s;
+        keyLight.shadow.camera.right = s;
+        keyLight.shadow.camera.top = s;
+        keyLight.shadow.camera.bottom = -s;
+        keyLight.shadow.bias = -0.0005;
+        scene.add(keyLight);
+
+        const rimLight = new THREE.DirectionalLight(0xf5f5f5, 0.62);
+        rimLight.position.set(-30, 18, -28);
+        scene.add(rimLight);
+
+        const fillLight = new THREE.DirectionalLight(0xffffff, 0.36);
+        fillLight.position.set(-20, -24, 24);
+        scene.add(fillLight);
+
+        buildWatch();
+        initOrbitControls(renderer.domElement);
+        bindUI();
+
+        window.addEventListener('resize', () => {
+          const nw = container.clientWidth || window.innerWidth;
+          const nh = container.clientHeight || window.innerHeight;
+          camera.aspect = nw / nh;
+          camera.updateProjectionMatrix();
+          renderer.setSize(nw, nh);
+          resizeOceanCanvas();
+        });
+      }
+
+      function animate(now) {
+        requestAnimationFrame(animate);
+        const dt = Math.min((now - lastTime) * 0.001, 0.05);
+        lastTime = now;
+
+        drawOceanFrame(dt);
+
+        if (STATE.autoSpin && !STATE.isDragging) {
+          orbit.goal.theta += 0.0028;
+        }
+
+        orbit.spherical.radius += (orbit.goal.radius - orbit.spherical.radius) * orbit.damping;
+        orbit.spherical.theta += (orbit.goal.theta - orbit.spherical.theta) * orbit.damping;
+        orbit.spherical.phi += (orbit.goal.phi - orbit.spherical.phi) * orbit.damping;
+        orbit.target.lerp(orbit.targetGoal, orbit.damping);
+
+        const sinPhi = Math.sin(orbit.spherical.phi);
+        camera.position.set(
+          orbit.target.x + orbit.spherical.radius * sinPhi * Math.sin(orbit.spherical.theta),
+          orbit.target.y + orbit.spherical.radius * Math.cos(orbit.spherical.phi),
+          orbit.target.z + orbit.spherical.radius * sinPhi * Math.cos(orbit.spherical.theta)
+        );
+        camera.lookAt(orbit.target);
+
+        updateHands();
+        renderer.render(scene, camera);
+      }
+
+      window.onload = function () {
+        initScene();
+        lastTime = performance.now();
+        animate(lastTime);
+      };
+    })();
+  </script>
+</body>
+</html>
